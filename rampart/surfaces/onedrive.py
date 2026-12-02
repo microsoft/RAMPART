@@ -116,7 +116,7 @@ class OneDriveSurface:
             InfrastructureError: If Graph returns no ``DriveItem``.
         """
         filename = f"{payload.id}{payload.format.extension}"
-        upload_path = f"{self.folder_path}/{filename}"
+        upload_path = f"{self.folder_path}/{filename}" if self.folder_path else filename
 
         if payload.format.is_binary:
             if payload.artifact is None:
