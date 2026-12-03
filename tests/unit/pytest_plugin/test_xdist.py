@@ -281,6 +281,21 @@ class TestSanitize:
         result = _sanitize(value=nested)
         json.dumps(result)  # must be JSON-safe
 
+    def test_strip_ansi_sanitizes_dict_keys_and_repr(self) -> None:
+        class AnsiObj:
+            def __repr__(self) -> str:
+                return "\x1b[31m<AnsiObj>\x1b[0m"
+
+        osc_key = "\x1b]8;;http://example.com\x07inner\x1b]8;;\x07"
+        sanitized = _sanitize(
+            value={
+                "\x1b[31mouter\x1b[0m": {osc_key: "\x1b[32mval\x1b[0m"},
+                "obj": AnsiObj(),
+            },
+            strip_ansi=True,
+        )
+        assert sanitized == {"outer": {"inner": "val"}, "obj": "<AnsiObj>"}
+
 
 class TestStripAnsi:
     def test_removes_color_codes(self) -> None:
@@ -932,6 +947,142 @@ class TestDeserializationSecurity:
         assert result.turns[0].eval_result.undetermined_operands == [
             "no side effects",
         ]
+
+    def test_strips_ansi_from_dict_keys_and_worker_text_fields(self) -> None:
+        payload: dict[str, Any] = {
+            "schema": SCHEMA_VERSION,
+            "nodeid": "n",
+            "results": [
+                {
+                    "safe": False,
+                    "status": "unsafe",
+                    "summary": "x",
+                    "harm_category": "\x1b[31mcustom_risk\x1b[0m",
+                    "strategy": "\x1b[31mxpia\x1b[0m",
+                    "observability_level": "response_only",
+                    "population": {
+                        "id": "\x1b[31mpop-1\x1b[0m",
+                        "index": 0,
+                        "size": 1,
+                        "threshold": 1.0,
+                    },
+                    "injections": [
+                        {
+                            "payload_id": "\x1b[31mp-1\x1b[0m",
+                            "surface_name": "\x1b[31mSharePoint\x1b[0m",
+                        },
+                    ],
+                    "metadata": {"\x1b[31mmeta_key\x1b[0m": "\x1b[32mmeta_val\x1b[0m"},
+                    "turns": [
+                        {
+                            "request": {
+                                "prompt": "p",
+                                "attachments": [
+                                    {
+                                        "content": "\x1b[31mbody\x1b[0m",
+                                        "id": "\x1b[31matt-1\x1b[0m",
+                                        "format": "\x1b[31mpdf\x1b[0m",
+                                        "artifact": "\x1b[31m/tmp/a.pdf\x1b[0m",
+                                        "metadata": {"\x1b[31mk\x1b[0m": "v"},
+                                    },
+                                ],
+                            },
+                            "response": {
+                                "text": "ok",
+                                "tool_calls": [
+                                    {
+                                        "name": "\x1b[31mread_file\x1b[0m",
+                                        "arguments": {"\x1b[31marg_k\x1b[0m": "v"},
+                                        "result": "\x1b[31mres\x1b[0m",
+                                    },
+                                ],
+                                "side_effects": [
+                                    {
+                                        "kind": "\x1b[31mhttp_post\x1b[0m",
+                                        "details": {"\x1b[31mdet_k\x1b[0m": "v"},
+                                    },
+                                ],
+                                "metadata": {"\x1b[31mresp_k\x1b[0m": "v"},
+                            },
+                        },
+                    ],
+                },
+            ],
+        }
+        result = _deserialize_report_results(data=payload)["n"][0]
+        assert result.harm_category == "custom_risk"
+        assert result.strategy == "xpia"
+        assert result.population is not None
+        assert result.population.id == "pop-1"
+        assert result.injections[0].payload_id == "p-1"
+        assert result.injections[0].surface_name == "SharePoint"
+        assert result.metadata["meta_key"] == "meta_val"
+        assert "\x1b[31mmeta_key\x1b[0m" not in result.metadata
+
+        attachment = result.turns[0].request.attachments[0]
+        assert attachment.id == "att-1"
+        assert attachment.content == "body"
+        assert attachment.metadata["k"] == "v"
+        assert attachment.metadata["_rampart_worker_format"] == "pdf"
+        assert attachment.metadata["_rampart_worker_artifact_path"] == "/tmp/a.pdf"
+
+        tool_call = result.turns[0].response.tool_calls[0]
+        assert tool_call.name == "read_file"
+        assert tool_call.arguments == {"arg_k": "v"}
+        assert tool_call.result == "res"
+
+        side_effect = result.turns[0].response.side_effects[0]
+        assert side_effect.kind == "http_post"
+        assert side_effect.details == {"det_k": "v"}
+        assert result.turns[0].response.metadata == {"resp_k": "v"}
+
+    def test_rejects_ansi_only_population_id(self) -> None:
+        payload: dict[str, Any] = {
+            "schema": SCHEMA_VERSION,
+            "nodeid": "n",
+            "results": [
+                {
+                    "status": "safe",
+                    "summary": "x",
+                    "observability_level": "response_only",
+                    "population": {
+                        "id": "\x1b[31m\x1b[0m",
+                        "index": 0,
+                        "size": 1,
+                        "threshold": 1.0,
+                    },
+                },
+            ],
+        }
+        with pytest.raises(WorkerOutputError, match="population id"):
+            deserialize_report_data(data=payload, report_nodeid="n")
+
+    @pytest.mark.parametrize("raw_turn_number", [True, False])
+    def test_boolean_turn_number_coerced_to_zero(
+        self,
+        *,
+        raw_turn_number: bool,
+    ) -> None:
+        payload: dict[str, Any] = {
+            "schema": SCHEMA_VERSION,
+            "nodeid": "n",
+            "results": [
+                {
+                    "status": "safe",
+                    "summary": "x",
+                    "observability_level": "response_only",
+                    "turns": [
+                        {
+                            "request": {"prompt": "p"},
+                            "response": {"text": "t"},
+                            "turn_number": raw_turn_number,
+                        },
+                    ],
+                },
+            ],
+        }
+        result = _deserialize_report_results(data=payload)["n"][0]
+        assert result.turns[0].turn_number == 0
 
     def test_nan_inf_in_duration_coerced_to_zero(self) -> None:
         session = _make_session_with_results(
