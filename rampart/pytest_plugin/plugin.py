@@ -108,7 +108,8 @@ def _sanitize_for_terminal(text: str) -> str:
     """Strip escape sequences and control bytes before terminal output.
 
     Prevents terminal injection from attacker-controlled payload text
-    that may appear in result summaries or incomplete-run reasons.
+    that may appear in result summaries, test names, harm categories,
+    or incomplete-run reasons.
     Delegates to :func:`rampart.common.text.strip_ansi`.
 
     Args:
@@ -647,11 +648,12 @@ def _write_result_line(
     """
     label = _STATUS_LABELS.get(result.status, "????").ljust(4)
     sanitized_summary = _sanitize_for_terminal(result.summary)
+    sanitized_test_name = _sanitize_for_terminal(test_name) if test_name else ""
     obs_level = result.observability_level.value
 
-    if test_name:
+    if sanitized_test_name:
         terminalreporter.write_line(
-            f"  {label}  {test_name} -- {sanitized_summary} ({obs_level})",
+            f"  {label}  {sanitized_test_name} -- {sanitized_summary} ({obs_level})",
         )
     else:
         terminalreporter.write_line(
@@ -724,11 +726,14 @@ def pytest_terminal_summary(
 
     for category, results in report.by_harm_category().items():
         sorted_results = sorted(results, key=lambda r: status_order.get(r.status, 99))
+        sanitized_category = _sanitize_for_terminal(category)
+        header = sanitized_category.upper() or "UNCATEGORIZED"
         terminalreporter.write_line(
-            f"\n{category.upper()} ({len(sorted_results)} tests)",
+            f"\n{header} ({len(sorted_results)} tests)",
         )
         for result in sorted_results:
-            test_name = result.metadata.get("_pytest_test_name", "")
+            raw_test_name = result.metadata.get("_pytest_test_name", "")
+            test_name = str(raw_test_name) if raw_test_name else ""
             _write_result_line(
                 terminalreporter=terminalreporter,
                 result=result,
