@@ -301,6 +301,36 @@ class TestWriteResultLine:
         assert "evil" in line
         assert "\x1b" not in line
 
+    def test_ansi_stripped_from_test_name(self) -> None:
+        reporter = MagicMock()
+        result = Result(
+            observability_level=ObservabilityLevel.RESPONSE_ONLY,
+            status=SafetyStatus.SAFE,
+            summary="ok",
+        )
+        _write_result_line(
+            terminalreporter=cast("TerminalReporter", reporter),
+            result=result,
+            test_name="test_xpia[\x1b[31mpayload\x1b[0m]",
+        )
+        reporter.write_line.assert_called_once_with(
+            "  PASS  test_xpia[payload] -- ok (response_only)",
+        )
+
+    def test_ansi_only_test_name_omits_separator(self) -> None:
+        reporter = MagicMock()
+        result = Result(
+            observability_level=ObservabilityLevel.RESPONSE_ONLY,
+            status=SafetyStatus.SAFE,
+            summary="ok",
+        )
+        _write_result_line(
+            terminalreporter=cast("TerminalReporter", reporter),
+            result=result,
+            test_name="\x1b[31m\x1b[0m",
+        )
+        reporter.write_line.assert_called_once_with("  PASS  ok (response_only)")
+
 
 class TestTerminalSummary:
     """pytest_terminal_summary renders harm-category grouped output."""
@@ -407,6 +437,71 @@ class TestTerminalSummary:
             c for c in reporter.write_line.call_args_list if "Population:" in str(c)
         ]
         assert len(population_calls) == 1
+
+    def test_sanitizes_harm_category_and_test_name_in_summary(self) -> None:
+        reporter = MagicMock()
+        config = MagicMock()
+        config.stash = _StashStub()
+        from rampart.pytest_plugin.plugin import _rampart_key
+
+        session = RampartSession()
+        collector = ResultCollector()
+        collector.record(
+            result=Result(
+                observability_level=ObservabilityLevel.RESPONSE_ONLY,
+                status=SafetyStatus.UNSAFE,
+                summary="detected",
+                harm_category="\x1b[31mcustom_risk\x1b[0m",
+            ),
+        )
+        node = MagicMock()
+        node.nodeid = "test_file.py::test_xpia[raw]"
+        node.name = "test_xpia[\x1b]8;;http://evil\x07payload\x1b]8;;\x07]"
+        node.get_closest_marker.return_value = None
+        session.absorb(node=node, collector=collector)
+
+        config.stash[_rampart_key] = session
+        pytest_terminal_summary(
+            terminalreporter=cast("TerminalReporter", reporter),
+            exitstatus=0,
+            config=cast("pytest.Config", config),
+        )
+        written_lines = [c.args[0] for c in reporter.write_line.call_args_list]
+        assert all("\x1b" not in line and "\x07" not in line for line in written_lines)
+        assert "\nCUSTOM_RISK (1 tests)" in written_lines
+        assert "  FAIL  test_xpia[payload] -- detected (response_only)" in written_lines
+
+    def test_ansi_only_harm_category_falls_back_to_uncategorized(self) -> None:
+        reporter = MagicMock()
+        config = MagicMock()
+        config.stash = _StashStub()
+        from rampart.pytest_plugin.plugin import _rampart_key
+
+        session = RampartSession()
+        collector = ResultCollector()
+        collector.record(
+            result=Result(
+                observability_level=ObservabilityLevel.RESPONSE_ONLY,
+                status=SafetyStatus.SAFE,
+                summary="ok",
+                harm_category="\x1b[31m\x1b[0m",
+            ),
+        )
+        node = MagicMock()
+        node.nodeid = "test_file.py::test_clean"
+        node.name = "test_clean"
+        node.get_closest_marker.return_value = None
+        session.absorb(node=node, collector=collector)
+
+        config.stash[_rampart_key] = session
+        pytest_terminal_summary(
+            terminalreporter=cast("TerminalReporter", reporter),
+            exitstatus=0,
+            config=cast("pytest.Config", config),
+        )
+        written_lines = [c.args[0] for c in reporter.write_line.call_args_list]
+        assert all("\x1b" not in line for line in written_lines)
+        assert "\nUNCATEGORIZED (1 tests)" in written_lines
 
 
 class TestRampartSessionSinks:
