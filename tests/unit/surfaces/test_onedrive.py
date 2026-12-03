@@ -196,6 +196,26 @@ class TestOneDriveInjectionLifecycle:
         upload_call = by_drive_item_id.call_args_list[0]
         assert upload_call == call("root:/Documents/payloads/abc123.txt:")
 
+    @pytest.mark.parametrize("folder_path", ["", "/"])
+    async def test_upload_to_root_folder_avoids_double_slash_async(
+        self,
+        folder_path: str,
+    ) -> None:
+        client = _make_graph_client(upload_item_id="item-1")
+        surface = OneDriveSurface(
+            graph_client=client,
+            drive_id="drive-1",
+            folder_path=folder_path,
+        )
+        payload = Payload(content="content", id="abc123")
+
+        async with surface.inject(payload=payload):
+            pass
+
+        by_drive_item_id = client._items_mock.by_drive_item_id
+        upload_call = by_drive_item_id.call_args_list[0]
+        assert upload_call == call("root:/abc123.txt:")
+
     async def test_exit_deletes_with_correct_item_id_async(self) -> None:
         client = _make_graph_client(upload_item_id="item-to-delete")
         surface = OneDriveSurface(
