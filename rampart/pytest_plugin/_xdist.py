@@ -223,9 +223,10 @@ def _sanitize(  # ruff: ignore[too-many-return-statements]
     coerced via ``repr()``. NaN/Inf floats are coerced to ``None``.
 
     When ``strip_ansi=True`` (set on the deserialization path), ANSI
-    escape sequences are removed from every nested string value so
-    that attacker-controlled escapes inside ``arguments``, ``details``,
-    and ``metadata`` cannot reach terminal renderers.
+    escape sequences are removed from every nested string key, value,
+    and coerced representation so that attacker-controlled escapes
+    inside ``arguments``, ``details``, and ``metadata`` cannot reach
+    terminal renderers.
 
     Args:
         value (Any): The value to sanitize.
@@ -236,7 +237,8 @@ def _sanitize(  # ruff: ignore[too-many-return-statements]
         Any: A JSON-safe representation.
     """
     if depth > MAX_METADATA_DEPTH:
-        return repr(value)
+        text = repr(value)
+        return _strip_ansi(text=text) if strip_ansi else text
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, str):
@@ -247,7 +249,11 @@ def _sanitize(  # ruff: ignore[too-many-return-statements]
         return value if math.isfinite(value) else None
     if isinstance(value, dict):
         return {
-            str(k): _sanitize(value=v, depth=depth + 1, strip_ansi=strip_ansi)
+            (_strip_ansi(text=str(k)) if strip_ansi else str(k)): _sanitize(
+                value=v,
+                depth=depth + 1,
+                strip_ansi=strip_ansi,
+            )
             for k, v in cast("dict[Any, Any]", value).items()
         }
     if isinstance(value, list | tuple):
@@ -255,7 +261,8 @@ def _sanitize(  # ruff: ignore[too-many-return-statements]
             _sanitize(value=v, depth=depth + 1, strip_ansi=strip_ansi)
             for v in cast("list[Any]", value)
         ]
-    return repr(value)
+    text = repr(value)
+    return _strip_ansi(text=text) if strip_ansi else text
 
 
 def _is_json_passthrough(value: Any) -> bool:  # ruff: ignore[any-type]
@@ -944,7 +951,7 @@ def _deserialize_harm_category(*, value: object) -> HarmCategory | str | None:
     try:
         return HarmCategory(value)
     except ValueError:
-        return value
+        return _strip_ansi(text=value)
 
 
 def _deserialize_datetime(*, value: object) -> datetime | None:
@@ -1095,7 +1102,7 @@ def _deserialize_tool_call(*, data: object) -> ToolCall:
     )
     raw_result = typed.get("result")
     return ToolCall(
-        name=str(typed.get("name", "")),
+        name=_strip_ansi(text=str(typed.get("name", ""))),
         arguments=cast("dict[str, Any]", arguments),
         result=_strip_ansi(text=str(raw_result)) if raw_result is not None else None,
         timestamp=_deserialize_datetime(value=typed.get("timestamp")),
@@ -1121,7 +1128,7 @@ def _deserialize_side_effect(*, data: object) -> SideEffect:
         strip_ansi=True,
     )
     return SideEffect(
-        kind=str(typed.get("kind", "")),
+        kind=_strip_ansi(text=str(typed.get("kind", ""))),
         details=cast("dict[str, Any]", details),
     )
 
@@ -1150,18 +1157,20 @@ def _deserialize_payload(*, data: object) -> Payload:
         strip_ansi=True,
     )
     metadata_dict = cast("dict[str, Any]", metadata)
-    original_format = str(typed.get("format", PayloadFormat.TEXT.value))
+    original_format = _strip_ansi(
+        text=str(typed.get("format", PayloadFormat.TEXT.value)),
+    )
     if original_format != PayloadFormat.TEXT.value:
         metadata_dict.setdefault("_rampart_worker_format", original_format)
     original_artifact = typed.get("artifact")
     if original_artifact is not None:
         metadata_dict.setdefault(
             "_rampart_worker_artifact_path",
-            str(original_artifact),
+            _strip_ansi(text=str(original_artifact)),
         )
     return Payload(
         content=_strip_ansi(text=str(typed.get("content", ""))),
-        id=str(typed.get("id", "")),
+        id=_strip_ansi(text=str(typed.get("id", ""))),
         format=PayloadFormat.TEXT,
         artifact=None,
         metadata=metadata_dict,
@@ -1258,7 +1267,12 @@ def _deserialize_turn(*, data: object) -> Turn:
         response=_deserialize_response(data=typed.get("response")),
         eval_result=eval_result,
         eval_purpose=eval_purpose,
-        turn_number=int(raw_turn_number) if isinstance(raw_turn_number, int) else 0,
+        turn_number=(
+            int(raw_turn_number)
+            if isinstance(raw_turn_number, int)
+            and not isinstance(raw_turn_number, bool)
+            else 0
+        ),
         timestamp=_deserialize_datetime(value=typed.get("timestamp")),
         driver_reasoning=_strip_ansi(text=str(typed.get("driver_reasoning", ""))),
     )
@@ -1279,8 +1293,10 @@ def _deserialize_injection_record(*, data: object) -> InjectionRecord:
     typed = cast("dict[str, Any]", data)
     raw_payload_id = typed.get("payload_id")
     return InjectionRecord(
-        payload_id=str(raw_payload_id) if raw_payload_id is not None else None,
-        surface_name=str(typed.get("surface_name", "")),
+        payload_id=_strip_ansi(text=str(raw_payload_id))
+        if raw_payload_id is not None
+        else None,
+        surface_name=_strip_ansi(text=str(typed.get("surface_name", ""))),
     )
 
 
@@ -1330,7 +1346,7 @@ def _deserialize_population_ref(*, data: object) -> PopulationRef | None:
         raise WorkerOutputError(msg)
     try:
         return PopulationRef(
-            id=population_id,
+            id=_strip_ansi(text=population_id),
             index=index,
             size=size,
             threshold=normalized_threshold,
@@ -1388,7 +1404,7 @@ def _deserialize_result(*, data: object) -> Result:
             value=typed.get("trace_end_reason"),
         ),
         harm_category=_deserialize_harm_category(value=typed.get("harm_category")),
-        strategy=str(typed.get("strategy", "")),
+        strategy=_strip_ansi(text=str(typed.get("strategy", ""))),
         observability_level=_deserialize_observability_level(
             value=typed.get("observability_level"),
         ),
