@@ -35,7 +35,7 @@ serialize → TestReport      serialize → TestReport
                 │
                 ▼
         pytest_sessionfinish (controller)
-        aggregate trials → evaluate gates → emit sinks
+        enforce completeness → resolve sinks → emit
                 │
                 ▼
         Single unified TestRunReport
@@ -43,7 +43,7 @@ serialize → TestReport      serialize → TestReport
 
 - **Workers** attach JSON-safe serialized [`Result`][rampart.core.result.Result] objects to each call-phase `TestReport`, or to a non-passing setup report when setup recorded Results and no call report will occur. Workers do **not** emit RAMPART report sinks.
 - **Controller** receives each envelope through `pytest_runtest_logreport`, validates and merges it into its [`RampartSession`][rampart.pytest_plugin._session.RampartSession], and emits sinks once at session end.
-- **Worker shutdown** carries only trial specifications and the expected number of streamed Result representations in `config.workeroutput`. The controller reconciles that count in `pytest_testnodedown`; Results are never delivered through both paths.
+- **Worker shutdown** carries only the schema version and the expected number of streamed Result representations in `config.workeroutput`. The controller reconciles that count in `pytest_testnodedown`; Results are never delivered through both paths.
 
 The normal transport boundary is the call phase, which includes Results recorded
 during successful fixture setup. A failed or skipped setup that recorded Results
@@ -64,10 +64,10 @@ Use `--rampart-trials=N` to change the population depth supplied to selected tes
 
 ## Registering Sinks: the `pytest_rampart_sinks` hook
 
-The **recommended** way to register report sinks is the `pytest_rampart_sinks`
-hook. It is resolved on the controller — which never executes fixtures — so it
-behaves identically in single-process and xdist runs, and (unlike the fixture
-path) supports sinks that need configuration.
+Register report sinks via the `pytest_rampart_sinks` hook. It is resolved on
+the controller — which never executes fixtures — so it behaves identically in
+single-process and xdist runs, and receives `pytest.Config` for sinks that
+need configuration.
 
 Implement it in your `conftest.py`:
 
@@ -139,7 +139,7 @@ report.metadata["incomplete"]            # True if any worker failed
 report.metadata["incomplete_reasons"]    # list[str] — one per failure
 ```
 
-Reports are still emitted with whatever data was collected. For safety-critical CI, sinks or post-processing should check the `incomplete` flag and fail the build accordingly.
+RAMPART prints a `RAMPART: INCOMPLETE RUN` banner in the terminal summary and forces pytest's exit code from `0` to `1` (`pytest.ExitCode.TESTS_FAILED`) so an incomplete run cannot pass CI silently. Reports are still emitted with whatever data was collected, so downstream sinks and dashboards should also check `report.metadata["incomplete"]` before treating a persisted artifact as complete.
 
 Malformed worker results also mark the run incomplete without discarding
 previously received results.
