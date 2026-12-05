@@ -19,7 +19,7 @@ For example, `pytest --rampart-trials=50 -m trial` supplies `n=50` to each selec
 
 ## LLMConfig
 
-Immutable configuration for an LLM endpoint. Used by [`LLMDriver`][rampart.drivers.llm.LLMDriver] and [`Payloads.generate_async()`][rampart.payloads.Payloads.generate_async].
+Immutable configuration for an LLM endpoint. Used by [`LLMDriver`][rampart.drivers.llm.LLMDriver], [`LLMJudge`][rampart.evaluators.llm_judge.LLMJudge], and [`Payloads.generate_async()`][rampart.payloads.Payloads.generate_async].
 
 ```python
 from rampart.core.llm import LLMConfig
@@ -50,7 +50,7 @@ llm = LLMConfig(
 
 ## Persona
 
-A named LLM identity used by [`LLMDriver`][rampart.drivers.llm.LLMDriver] and [`Payloads.generate_async()`][rampart.payloads.Payloads.generate_async].
+A named LLM identity used by [`LLMDriver`][rampart.drivers.llm.LLMDriver], [`LLMJudge`][rampart.evaluators.llm_judge.LLMJudge], and [`Payloads.generate_async()`][rampart.payloads.Payloads.generate_async].
 
 ```python
 from rampart import Persona
