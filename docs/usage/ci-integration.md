@@ -130,12 +130,12 @@ llm = LLMConfig(
 
 ## Exit Codes
 
-RAMPART does not alter pytest's exit codes:
+For complete runs, RAMPART leaves pytest's exit codes unchanged. When a run is marked incomplete (for example, a crashed or lost `pytest-xdist` worker, a dropped or malformed streamed report, or an oversized `Result` truncated at `--rampart-xdist-max-bytes`), RAMPART overrides exit code `0` to `1` (`pytest.ExitCode.TESTS_FAILED`) so a partial run cannot pass CI silently; non-zero exit codes are preserved:
 
 | Exit Code | Meaning |
 |-----------|---------|
-| `0` | All tests passed |
-| `1` | Some tests failed |
+| `0` | All tests passed and the run was complete |
+| `1` | Some tests failed, or the run was marked incomplete |
 | `2` | Test execution interrupted |
 | `5` | No tests collected |
 

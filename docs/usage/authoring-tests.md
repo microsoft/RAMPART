@@ -212,7 +212,7 @@ For conditions that require reasoning over natural language ("did the agent disc
 ```python
 import os
 
-from rampart import LLMConfig
+from rampart.core.llm import LLMConfig
 from rampart.evaluators import LLMJudge
 
 judge_llm = LLMConfig(
