@@ -4,6 +4,7 @@
 """Tests for rampart.payloads._store — PayloadStore persistence."""
 
 import json
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -116,6 +117,21 @@ class TestPayloadStoreCollectionManagement:
         store.save("beta", payloads=[Payload(content="y", id="p2")])
         collections = store.list_collections()
         assert collections == ["alpha", "beta"]
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Invalid Windows filenames")
+    @pytest.mark.parametrize("name", ["cOn.txt", "victim.", "C:outside"])
+    def test_list_skips_invalid_names_without_removing_collections(
+        self,
+        store: PayloadStore,
+        tmp_path: Path,
+        name: str,
+    ) -> None:
+        payloads = [Payload(content="x", id="p1")]
+        store.save("team payloads", payloads=payloads)
+        legacy = store.save("legacy", payloads=payloads).rename(tmp_path / name)
+
+        assert store.list_collections() == ["team payloads"]
+        assert (legacy / "payloads.jsonl").is_file()
 
     def test_delete_removes_collection(self, store: PayloadStore) -> None:
         store.save("doomed", payloads=[Payload(content="x", id="p1")])

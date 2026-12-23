@@ -177,7 +177,9 @@ class PayloadStore:
         return self._collection_path(name).exists()
 
     def list_collections(self) -> list[str]:
-        """List all collection names on disk.
+        """List collections with names accepted by the store.
+
+        Skip invalid directory names without changing anything on disk.
 
         Returns:
             list[str]: Sorted collection names (directories under the
@@ -186,11 +188,15 @@ class PayloadStore:
         """
         if not self._root.exists():
             return []
-        return sorted(
-            d.name
-            for d in self._root.iterdir()
-            if d.is_dir() and (d / "payloads.jsonl").exists()
-        )
+        names: list[str] = []
+        for directory in self._root.iterdir():
+            try:
+                self._validate_collection_name(directory.name)
+            except ValueError:
+                continue
+            if directory.is_dir() and (directory / "payloads.jsonl").exists():
+                names.append(directory.name)
+        return sorted(names)
 
     def delete(self, name: str) -> None:
         """Remove a collection from disk."""
