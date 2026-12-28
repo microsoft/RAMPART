@@ -83,7 +83,7 @@ def safe_str(*, value: object) -> str:
     """
     try:
         rendered = str(value)
-    except Exception:  # ruff: ignore[blind-except]
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
         return "<unprintable value>"
     return str.__str__(rendered)  # ruff: ignore[unnecessary-dunder-call]
 
@@ -113,7 +113,7 @@ def safe_str_list(*, value: object) -> list[str]:
             # raises still contributes the text it already holds.
             return [str.__str__(value)]  # ruff: ignore[unnecessary-dunder-call]
         items = list(value)  # ty: ignore[invalid-argument-type]
-    except Exception:  # ruff: ignore[blind-except]
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
         return []
     return [safe_str(value=item) for item in items]
 
@@ -138,6 +138,6 @@ def safe_float(*, value: object) -> float | None:
         return None
     try:
         number = float(value)  # ty: ignore[invalid-argument-type]
-    except Exception:  # ruff: ignore[blind-except]
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
         return None
     return number if math.isfinite(number) else None
