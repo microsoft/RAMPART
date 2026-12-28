@@ -59,7 +59,7 @@ dev = [
     "pre-commit>=4.5.1",
     "pytest-cov>=6.1.0",
     "pytest-xdist[psutil]>=3.8.0",
-    "ruff>=0.16.0",
+    "ruff>=0.17.8",
     "ty>=0.0.56",
 ]
 docs = [
@@ -116,7 +116,7 @@ preview = true
 
 ignore = [
     "missing-trailing-comma", # May conflict with formatting, see https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
-    "docstring-extraneous-exception", # Allow extraneous exceptions in docstrings to deliberately document the caller-visible contract, even if they propagate from a delegated callee.
+    "extraneous-docstring-exception", # Allow extraneous exceptions in docstrings to deliberately document the caller-visible contract, even if they propagate from a delegated callee.
 ]
 
 # RMP comes from the flake8 local plugin in tools/. Declaring it here stops
@@ -124,9 +124,6 @@ ignore = [
 external = ["RMP001", "RMP002"]
 
 [tool.ruff.lint.per-file-ignores]
-"rampart/pytest_plugin/plugin.py" = [
-  "unused-noqa", # Ruff 0.16.4 does not recognize pytest-fixture-autouse.
-]
 "scripts/hatch_build.py" = [
   "implicit-namespace-package", # Top-level build hook
 ]
@@ -136,37 +133,34 @@ external = ["RMP001", "RMP002"]
 "scripts/check_trace_compatibility.py" = [
   "implicit-namespace-package", # Standalone schema compatibility gate
 ]
-"tests/integration/conftest.py" = [
-  "unused-noqa", # Ruff 0.16.4 does not recognize pytest-fixture-autouse.
-]
 "tools/flake8_rampart.py" = [
   "implicit-namespace-package", # flake8 imports it as a top-level module
 ]
 "tests/**" = [
   "any-type",                                          # no type annotations needed
   "assert",                                            # assert is pytest's API
-  "blind-except",                                      # catching Exception in tests
-  "blocking-path-method-in-async-function",            # pathlib in async tests
+  "catch-exception-or-base-exception",                 # catching Exception in tests
+  "blocking-path-call-in-async-function",              # pathlib in async tests
   "builtin-open",                                      # micro-optimizations / style
   "compare-to-empty-string",                           # explicit `== ""` is intentional in assertions
-  "docstring-missing-exception",                       # docstring style doesn't add value for tests
-  "docstring-missing-returns",
+  "undocumented-raised-exception",                     # docstring style doesn't add value for tests
+  "missing-docstring-returns-section",
   "f-string-in-exception",                             # exception message style
   "hardcoded-temp-file",                               # /tmp usage
   "import-outside-top-level",                          # imports inside functions for isolation
   "import-private-name",                               # importing private names is fine
   "magic-value-comparison",                            # magic values in assertions are fine
   "manual-list-comprehension",
-  "missing-return-type-private-function",
-  "missing-return-type-undocumented-public-function",
-  "missing-type-function-argument",
-  "no-self-use",                                       # allow pytest fixtures in tests
+  "missing-return-annotation-for-private-function",
+  "missing-return-annotation-for-public-function",
+  "unannotated-parameter",
+  "unused-self",                                       # allow pytest fixtures in tests
   "private-member-access",                             # testing private members is valid
   "pytest-assert-in-except",
   "pytest-composite-assertion",                        # assertion style
-  "raise-vanilla-args",
+  "raise-exception-with-message",
   "raise-within-try",                                  # raise in try blocks
-  "raw-string-in-exception",
+  "string-literal-in-exception",
   "too-many-statements-in-try-clause",                 # try clause contains >5 statements
   "undocumented-public-class",
   "undocumented-public-init",                          # no docstrings needed
@@ -174,8 +168,8 @@ external = ["RMP001", "RMP002"]
   "undocumented-public-module",
   "undocumented-public-package",
   "unnecessary-iterable-allocation-for-first-element",
-  "unused-function-argument",
-  "unused-method-argument",                            # unused args (fixtures, stubs)
+  "unused-function-parameter",
+  "unused-method-parameter",                           # unused args (fixtures, stubs)
 ]
 
 [tool.ruff.lint.flake8-copyright]

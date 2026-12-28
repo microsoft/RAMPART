@@ -270,7 +270,7 @@ def trial_config(request: pytest.FixtureRequest) -> TrialConfig:
     )
 
 
-@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse, unused-noqa]
+@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
 def _rampart_collect(  # pytest discovers this via autouse=True
     request: pytest.FixtureRequest,
 ) -> Generator[None, None, None]:
@@ -464,7 +464,7 @@ def _enforce_incomplete_exit_status(
 
 def pytest_sessionfinish(
     session: pytest.Session,
-    exitstatus: int,  # ruff: ignore[unused-function-argument]  — pytest hook signature
+    exitstatus: int,  # ruff: ignore[unused-function-parameter]  — pytest hook signature
 ) -> None:
     """Aggregate trial results, evaluate gates, and emit sinks.
 
@@ -684,7 +684,7 @@ def _write_incomplete_warning(
 
 def pytest_terminal_summary(
     terminalreporter: TerminalReporter,
-    exitstatus: int,  # ruff: ignore[unused-function-argument]  — pytest hook signature
+    exitstatus: int,  # ruff: ignore[unused-function-parameter]  — pytest hook signature
     config: pytest.Config,
 ) -> None:
     """Append RAMPART harm-category summary after pytest's standard output.
