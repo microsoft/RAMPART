@@ -119,7 +119,10 @@ class TestPayloadStoreCollectionManagement:
         assert collections == ["alpha", "beta"]
 
     @pytest.mark.skipif(sys.platform == "win32", reason="Invalid Windows filenames")
-    @pytest.mark.parametrize("name", ["cOn.txt", "victim.", "C:outside"])
+    @pytest.mark.parametrize(
+        "name",
+        ["cOn.txt", "COM¹", "NUL .txt", "victim.", "C:outside"],
+    )
     def test_list_skips_invalid_names_without_removing_collections(
         self,
         store: PayloadStore,
@@ -210,7 +213,10 @@ class TestPayloadStoreCollectionManagement:
 
         assert store.exists("victim")
 
-    @pytest.mark.parametrize("name", ["CON", "NUL", "COM1", "LPT9", "CON.txt"])
+    @pytest.mark.parametrize(
+        "name",
+        ["CON", "NUL", "COM1", "LPT9", "CON.txt", "COM¹", "NUL .txt"],
+    )
     def test_save_rejects_windows_reserved_basename(
         self,
         store: PayloadStore,
@@ -219,7 +225,10 @@ class TestPayloadStoreCollectionManagement:
         with pytest.raises(ValueError, match="Invalid collection name"):
             store.save(name, payloads=[Payload(content="x", id="p1")])
 
-    @pytest.mark.parametrize("name", ["team payloads", "チーム", "x" * 129])
+    @pytest.mark.parametrize(
+        "name",
+        ["team payloads", "チーム", "x" * 129, "team¹ .txt"],
+    )
     def test_existing_collection_name_compatibility(
         self,
         store: PayloadStore,

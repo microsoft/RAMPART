@@ -34,6 +34,7 @@ from typing import Any
 from rampart.core.types import Payload, PayloadFormat
 
 logger = logging.getLogger(__name__)
+_WINDOWS_DEVICE_DIGITS = str.maketrans("¹²³", "123")
 _WINDOWS_RESERVED_BASENAMES = {
     "AUX",
     "CON",
@@ -233,7 +234,8 @@ class PayloadStore:
         Raises:
             ValueError: If the name is not a portable directory name.
         """
-        basename = name.partition(".")[0].upper()
+        basename = name.partition(".")[0].rstrip(" ").upper()
+        basename = basename.translate(_WINDOWS_DEVICE_DIGITS)
         is_unsafe_path = (
             not name
             or name in {".", ".."}
