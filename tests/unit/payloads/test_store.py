@@ -121,7 +121,15 @@ class TestPayloadStoreCollectionManagement:
     @pytest.mark.skipif(sys.platform == "win32", reason="Invalid Windows filenames")
     @pytest.mark.parametrize(
         "name",
-        ["cOn.txt", "COM¹", "NUL .txt", "victim.", "C:outside"],
+        [
+            "cOn.txt",
+            "COM¹",
+            "NUL .txt",
+            "victim.",
+            "C:outside",
+            "team:payload",
+            "team\x1fpayload",
+        ],
     )
     def test_list_skips_invalid_names_without_removing_collections(
         self,
@@ -199,6 +207,23 @@ class TestPayloadStoreCollectionManagement:
 
         with pytest.raises(ValueError, match="Invalid collection name"):
             store.manifest(name)
+
+    @pytest.mark.parametrize(
+        "char",
+        [*'<>:"/\\|?*', *(chr(code) for code in range(32))],
+    )
+    def test_rejects_windows_reserved_characters(
+        self,
+        store: PayloadStore,
+        char: str,
+    ) -> None:
+        name = f"team{char}payload"
+        with pytest.raises(ValueError, match="Invalid collection name"):
+            store.save(name, payloads=[Payload(content="x", id="p1")])
+
+        for operation in (store.exists, store.load, store.manifest, store.delete):
+            with pytest.raises(ValueError, match="Invalid collection name"):
+                operation(name)
 
     @pytest.mark.parametrize("alias", ["victim.", "victim...", "victim "])
     def test_delete_rejects_windows_trailing_alias(

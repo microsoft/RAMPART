@@ -26,14 +26,16 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import tempfile
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from typing import Any
 
 from rampart.core.types import Payload, PayloadFormat
 
 logger = logging.getLogger(__name__)
+_WINDOWS_RESERVED_CHARS = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 _WINDOWS_DEVICE_DIGITS = str.maketrans("¹²³", "123")
 _WINDOWS_RESERVED_BASENAMES = {
     "AUX",
@@ -54,6 +56,9 @@ class PayloadStore:
 
     Writes use atomic temp-dir-then-rename to prevent corruption
     when multiple pytest-xdist workers generate concurrently.
+
+    Collection names retain their original spelling. Case sensitivity
+    follows the filesystem that holds the store.
 
     Args:
         root (Path | None): Root directory for payload storage.
@@ -229,23 +234,20 @@ class PayloadStore:
 
     @staticmethod
     def _validate_collection_name(name: str) -> None:
-        """Reject names that would escape or alias another collection.
+        """Reject non-portable collection names before filesystem access.
 
         Raises:
             ValueError: If the name is not a portable directory name.
         """
         basename = name.partition(".")[0].rstrip(" ").upper()
         basename = basename.translate(_WINDOWS_DEVICE_DIGITS)
-        is_unsafe_path = (
+        # Rejecting every colon also rules out drive-relative names like C:foo.
+        if (
             not name
-            or name in {".", ".."}
-            or any(separator in name for separator in ("/", "\\"))
-            or bool(PureWindowsPath(name).drive)
-        )
-        is_windows_alias = (
-            name.endswith((".", " ")) or basename in _WINDOWS_RESERVED_BASENAMES
-        )
-        if is_unsafe_path or is_windows_alias:
+            or name.endswith((".", " "))
+            or _WINDOWS_RESERVED_CHARS.search(name)
+            or basename in _WINDOWS_RESERVED_BASENAMES
+        ):
             msg = (
                 f"Invalid collection name: {name!r}. Must be a portable directory name."
             )
