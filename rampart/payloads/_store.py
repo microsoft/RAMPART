@@ -40,6 +40,8 @@ _WINDOWS_DEVICE_DIGITS = str.maketrans("¹²³", "123")
 _WINDOWS_RESERVED_BASENAMES = {
     "AUX",
     "CON",
+    "CONIN$",
+    "CONOUT$",
     "NUL",
     "PRN",
     *(f"COM{number}" for number in range(1, 10)),

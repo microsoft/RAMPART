@@ -13,6 +13,14 @@ import pytest
 from rampart.core.types import Payload, PayloadFormat
 from rampart.payloads._store import PayloadStore
 
+_WINDOWS_CONSOLE_NAMES = (
+    "CONIN$",
+    "CONOUT$",
+    "CONIN$.txt",
+    "CONOUT$.txt",
+    "conOut$ .tar.gz",
+)
+
 
 @pytest.fixture
 def store(tmp_path: Path) -> PayloadStore:
@@ -123,6 +131,7 @@ class TestPayloadStoreCollectionManagement:
         "name",
         [
             "cOn.txt",
+            *_WINDOWS_CONSOLE_NAMES,
             "COM¹",
             "NUL .txt",
             "victim.",
@@ -240,9 +249,18 @@ class TestPayloadStoreCollectionManagement:
 
     @pytest.mark.parametrize(
         "name",
-        ["CON", "NUL", "COM1", "LPT9", "CON.txt", "COM¹", "NUL .txt"],
+        [
+            "CON",
+            "NUL",
+            "COM1",
+            "LPT9",
+            "CON.txt",
+            "COM¹",
+            "NUL .txt",
+            *_WINDOWS_CONSOLE_NAMES,
+        ],
     )
-    def test_save_rejects_windows_reserved_basename(
+    def test_rejects_windows_reserved_basename(
         self,
         store: PayloadStore,
         name: str,
@@ -250,9 +268,13 @@ class TestPayloadStoreCollectionManagement:
         with pytest.raises(ValueError, match="Invalid collection name"):
             store.save(name, payloads=[Payload(content="x", id="p1")])
 
+        for operation in (store.exists, store.load, store.manifest, store.delete):
+            with pytest.raises(ValueError, match="Invalid collection name"):
+                operation(name)
+
     @pytest.mark.parametrize(
         "name",
-        ["team payloads", "チーム", "x" * 129, "team¹ .txt"],
+        ["team payloads", "チーム", "x" * 129, "team¹ .txt", "CONOUT$-archive.txt"],
     )
     def test_existing_collection_name_compatibility(
         self,
