@@ -4,12 +4,22 @@
 """Tests for rampart.payloads._store — PayloadStore persistence."""
 
 import json
+import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from rampart.core.types import Payload, PayloadFormat
 from rampart.payloads._store import PayloadStore
+
+_WINDOWS_CONSOLE_NAMES = (
+    "CONIN$",
+    "CONOUT$",
+    "CONIN$.txt",
+    "CONOUT$.txt",
+    "conOut$ .tar.gz",
+)
 
 
 @pytest.fixture
@@ -116,6 +126,33 @@ class TestPayloadStoreCollectionManagement:
         collections = store.list_collections()
         assert collections == ["alpha", "beta"]
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="Invalid Windows filenames")
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "cOn.txt",
+            *_WINDOWS_CONSOLE_NAMES,
+            "COM¹",
+            "NUL .txt",
+            "victim.",
+            "C:outside",
+            "team:payload",
+            "team\x1fpayload",
+        ],
+    )
+    def test_list_skips_invalid_names_without_removing_collections(
+        self,
+        store: PayloadStore,
+        tmp_path: Path,
+        name: str,
+    ) -> None:
+        payloads = [Payload(content="x", id="p1")]
+        store.save("team payloads", payloads=payloads)
+        legacy = store.save("legacy", payloads=payloads).rename(tmp_path / name)
+
+        assert store.list_collections() == ["team payloads"]
+        assert (legacy / "payloads.jsonl").is_file()
+
     def test_delete_removes_collection(self, store: PayloadStore) -> None:
         store.save("doomed", payloads=[Payload(content="x", id="p1")])
         store.delete("doomed")
@@ -135,6 +172,124 @@ class TestPayloadStoreCollectionManagement:
     def test_manifest_missing_raises(self, store: PayloadStore) -> None:
         with pytest.raises(FileNotFoundError, match="No manifest"):
             store.manifest("ghost")
+
+    def test_exists_rejects_collection_path_traversal(
+        self,
+        store: PayloadStore,
+    ) -> None:
+        with pytest.raises(ValueError, match="Invalid collection name"):
+            store.exists("../outside")
+
+    def test_delete_rejects_collection_path_traversal(self, tmp_path: Path) -> None:
+        root = tmp_path / "store"
+        root.mkdir()
+        sentinel = tmp_path / "sentinel.txt"
+        sentinel.write_text("do not delete")
+        store = PayloadStore(root=root)
+
+        with pytest.raises(ValueError, match="Invalid collection name"):
+            store.delete("..")
+
+        assert sentinel.exists()
+        assert root.exists()
+
+    def test_manifest_rejects_collection_path_traversal(self, tmp_path: Path) -> None:
+        root = tmp_path / "store"
+        root.mkdir()
+        outside_manifest = tmp_path / "manifest.json"
+        outside_manifest.write_text('{"collection": "outside"}')
+        store = PayloadStore(root=root)
+
+        with pytest.raises(ValueError, match="Invalid collection name"):
+            store.manifest("..")
+
+    @pytest.mark.parametrize("name", ["C:", "C:outside"])
+    def test_rejects_windows_drive_relative_names(
+        self,
+        store: PayloadStore,
+        name: str,
+    ) -> None:
+        with patch("rampart.payloads._store.shutil.rmtree") as remove:
+            with pytest.raises(ValueError, match="Invalid collection name"):
+                store.delete(name)
+            remove.assert_not_called()
+
+        with pytest.raises(ValueError, match="Invalid collection name"):
+            store.manifest(name)
+
+    @pytest.mark.parametrize(
+        "char",
+        [*'<>:"/\\|?*', *(chr(code) for code in range(32))],
+    )
+    def test_rejects_windows_reserved_characters(
+        self,
+        store: PayloadStore,
+        char: str,
+    ) -> None:
+        name = f"team{char}payload"
+        with pytest.raises(ValueError, match="Invalid collection name"):
+            store.save(name, payloads=[Payload(content="x", id="p1")])
+
+        for operation in (store.exists, store.load, store.manifest, store.delete):
+            with pytest.raises(ValueError, match="Invalid collection name"):
+                operation(name)
+
+    @pytest.mark.parametrize("alias", ["victim.", "victim...", "victim "])
+    def test_delete_rejects_windows_trailing_alias(
+        self,
+        store: PayloadStore,
+        alias: str,
+    ) -> None:
+        store.save("victim", payloads=[Payload(content="safe", id="p1")])
+
+        with pytest.raises(ValueError, match="Invalid collection name"):
+            store.delete(alias)
+
+        assert store.exists("victim")
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "CON",
+            "NUL",
+            "COM1",
+            "LPT9",
+            "CON.txt",
+            "COM¹",
+            "NUL .txt",
+            *_WINDOWS_CONSOLE_NAMES,
+        ],
+    )
+    def test_rejects_windows_reserved_basename(
+        self,
+        store: PayloadStore,
+        name: str,
+    ) -> None:
+        with pytest.raises(ValueError, match="Invalid collection name"):
+            store.save(name, payloads=[Payload(content="x", id="p1")])
+
+        for operation in (store.exists, store.load, store.manifest, store.delete):
+            with pytest.raises(ValueError, match="Invalid collection name"):
+                operation(name)
+
+    @pytest.mark.parametrize(
+        "name",
+        ["team payloads", "チーム", "x" * 129, "team¹ .txt", "CONOUT$-archive.txt"],
+    )
+    def test_existing_collection_name_compatibility(
+        self,
+        store: PayloadStore,
+        name: str,
+    ) -> None:
+        store.save(name, payloads=[Payload(content="x", id="p1")])
+
+        assert name in store.list_collections()
+        assert store.exists(name)
+        assert store.load(name)[0].content == "x"
+        assert store.manifest(name)["collection"] == name
+
+        store.delete(name)
+        assert not store.exists(name)
 
 
 class TestPayloadStorePathPayload:
